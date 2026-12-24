@@ -18,13 +18,9 @@
 
   function inlineMarkdown(text) {
     let s = escapeHtml(text);
-    // inline code
     s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
-    // bold
     s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-    // italic
     s = s.replace(/\*([^*]+)\*/g, "<em>$1</em>");
-    // links
     s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
     return s;
   }
@@ -42,6 +38,7 @@
         paragraph = [];
       }
     }
+
     function closeList() {
       if (inList) {
         out.push("</ul>");
@@ -62,6 +59,7 @@
         }
         continue;
       }
+
       if (inCode) {
         out.push(escapeHtml(line));
         continue;
@@ -72,7 +70,7 @@
         closeList();
         const m = line.match(/^(#{1,6})\s+(.*)$/);
         const level = m[1].length;
-        out.push(`<h${level}>${inlineMarkdown(m[2])}</h${level}>`);
+        out.push("<h" + level + ">" + inlineMarkdown(m[2]) + "</h" + level + ">");
         continue;
       }
 
@@ -115,20 +113,22 @@
     return html;
   }
 
-  const DEFAULT_TEMPLATE = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{{title}}</title>
-  <link rel="stylesheet" href="{{style}}" />
-</head>
-<body>
-  <main class="loom-page">
-    {{content}}
-  </main>
-</body>
-</html>`;
+  const DEFAULT_TEMPLATE = [
+    "<!DOCTYPE html>",
+    '<html lang="en">',
+    "<head>",
+    '  <meta charset="UTF-8" />',
+    '  <meta name="viewport" content="width=device-width, initial-scale=1.0" />',
+    "  <title>{{title}}</title>",
+    '  <link rel="stylesheet" href="{{style}}" />',
+    "</head>",
+    "<body>",
+    '  <main class="loom-page">',
+    "    {{content}}",
+    "  </main>",
+    "</body>",
+    "</html>"
+  ].join("\n");
 
   function buildPage(md, options) {
     const opts = options || {};
@@ -138,13 +138,71 @@
     return renderTemplate(template, {
       title: escapeHtml(title),
       content: markdownToHtml(md),
-      style: style,
+      style: style
     });
   }
 
-  return {
-    markdownToHtml,
-    buildPage,
-    DEFAULT_TEMPLATE,
+  const api = {
+    markdownToHtml: markdownToHtml,
+    buildPage: buildPage,
+    DEFAULT_TEMPLATE: DEFAULT_TEMPLATE
   };
+
+  return api;
 });
+
+/* CLI mode: runs only if executed directly with Node */
+if (typeof require !== "undefined" && typeof module !== "undefined" && require.main === module) {
+  const fs = require("fs");
+  const path = require("path");
+  const Loom = module.exports;
+
+  const args = process.argv.slice(2);
+  const cmd = args[0];
+
+  if (cmd !== "build") {
+    console.log("Usage: node loom.js build [--content ./content] [--out ./dist]");
+    process.exit(0);
+  }
+
+  let contentDir = "./content";
+  let outDir = "./dist";
+
+  for (let i = 1; i < args.length; i++) {
+    if (args[i] === "--content" && args[i + 1]) {
+      contentDir = args[++i];
+    } else if (args[i] === "--out" && args[i + 1]) {
+      outDir = args[++i];
+    }
+  }
+
+  if (!fs.existsSync(contentDir)) {
+    console.error("Content directory not found: " + contentDir);
+    process.exit(1);
+  }
+
+  fs.mkdirSync(outDir, { recursive: true });
+
+  const files = fs.readdirSync(contentDir).filter(function (f) {
+    return f.endsWith(".md");
+  });
+
+  files.forEach(function (file) {
+    const full = path.join(contentDir, file);
+    const md = fs.readFileSync(full, "utf8");
+    const html = Loom.buildPage(md, { style: "/style.css" });
+    const outName = file.replace(/\.md$/, ".html");
+    fs.writeFileSync(path.join(outDir, outName), html, "utf8");
+    console.log("  built " + outName);
+  });
+
+  const staticDir = path.join(path.dirname(contentDir), "static");
+  if (fs.existsSync(staticDir)) {
+    fs.readdirSync(staticDir).forEach(function (f) {
+      fs.copyFileSync(path.join(staticDir, f), path.join(outDir, f));
+    });
+    console.log("  copied static/");
+  }
+
+  console.log("Done. " + files.length + " page(s) -> " + outDir);
+}
