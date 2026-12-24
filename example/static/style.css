@@ -1,0 +1,11 @@
+body {
+  font-family: Georgia, serif;
+  max-width: 640px;
+  margin: 3rem auto;
+  padding: 0 1rem;
+  color: #1c1c1c;
+  background: #faf7f0;
+  line-height: 1.6;
+}
+h1 { font-size: 2rem; font-weight: 500; }
+a { color: #3d5a3d; }
